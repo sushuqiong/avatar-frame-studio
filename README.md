@@ -5,15 +5,21 @@
 **从 24 款纪念头像框，到 100 个具体主题：可复现的微信方形透明头像框工作流**
 
 [![GitHub](https://img.shields.io/badge/GitHub-sushuqiong%2Favatar--frame--studio-4f8a80?style=flat-square)](https://github.com/sushuqiong/avatar-frame-studio)
-[![Frames](https://img.shields.io/badge/v10-100%20%2B%2024%20款-3c6e9e?style=flat-square)](#2026-12-04--清晰影像与原稿大窗精修)
+[![Frames](https://img.shields.io/badge/v11-100%20%2B%2024%20款-3c6e9e?style=flat-square)](#2026-12-04--名称与来源校订版)
 [![Size](https://img.shields.io/badge/2048%C2%B2-RGBA_PNG-c4713f?style=flat-square)](#成品入口)
 [![License](https://img.shields.io/badge/code-MIT-8f959b?style=flat-square)](#许可与素材边界)
 
 </div>
 
-![100 款清晰影像与原稿大窗精修总览](examples/v7/00_总览_100款.jpg)
+![100 款名称与来源校订版总览](examples/v7/00_总览_100款.jpg)
 
-## 2026-12-04 · 清晰影像与原稿大窗精修
+## 2026-12-04 · 名称与来源校订版
+
+100款名称逐款核对完成：47款改为由实际画面与来源素材直接支持的保守名称，53款保留。编号、顺序及100张PNG图像内容不变；北疆24款沿用原稿主题名，本轮不改。
+
+命名不把装饰联想写成事实：来源无法确认的具体地点、口味、材质、动作、战绩或官方道具身份一律删除；角色参考、角色装扮与实物模型明确区分。逐款旧名、新名与校订理由见[`100头像框_名称校订表.csv`](examples/v7/100头像框_名称校订表.csv)。
+
+### 清晰影像与原稿大窗精修
 
 本轮在完整微信方形、四边连续、中央透明与真实图像底图之上，恢复前几版已经受到认可的主题装饰。画面仍不显示工程数字和文字，也不退回白底照片卡、矩形裁片与重复截图。
 
@@ -47,6 +53,7 @@
 | 北疆 24 款透明 PNG | [`examples/v7/北疆纪念头像框_PNG/`](examples/v7/北疆纪念头像框_PNG/) |
 | 100 款与北疆总览 | [`examples/v7/`](examples/v7/) |
 | 公众号推广文案 | [`examples/v7/100款微信头像框_公众号推广文案_低重复精致版.docx`](examples/v7/100款微信头像框_公众号推广文案_低重复精致版.docx) |
+| 名称校订表（47款） | [`examples/v7/100头像框_名称校订表.csv`](examples/v7/100头像框_名称校订表.csv) |
 | 图片来源记录 | [`examples/v7/100头像框_图片来源.csv`](examples/v7/100头像框_图片来源.csv) |
 | 在线图文与选款 | [GitHub Pages](https://sushuqiong.github.io/avatar-frame-studio/) |
 
