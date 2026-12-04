@@ -24,6 +24,7 @@ PAT 权限建议：classic PAT 勾 repo（含创建仓库与 Pages 权限）。
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import sys
@@ -93,6 +94,8 @@ def main():
     ap.add_argument("--repo", default="avatar-frame-studio")
     ap.add_argument("--branch", default="main")
     ap.add_argument("--pages-path", default="/docs")
+    ap.add_argument("--resume-first", type=int, default=0,
+                    help="复用日志中已成功上传的前 N 个 blobs，避免超时后整批重传")
     a = ap.parse_args()
 
     root = Path(a.dir).resolve()
@@ -184,19 +187,39 @@ def main():
             print("!! 初始化后仍读不到 HEAD，请检查仓库默认分支")
             return 3
 
-    # 4) 上传 blobs
+    # 4) 上传 blobs；断点续传只复用日志中明确成功的连续前缀
     print("\n>>> 上传 %d 个 blobs" % len(files))
     items = []
+    resume_first = max(0, min(a.resume_first, len(files)))
+    if resume_first:
+        print("复用前 %d 个已成功上传的 blobs" % resume_first)
     for i, (rel, p) in enumerate(files, 1):
         raw = p.read_bytes()
-        code, b = req("POST", "/repos/%s/git/blobs" % owner_repo, token, {
-            "content": base64.b64encode(raw).decode("ascii"),
-            "encoding": "base64",
-        })
-        if code not in (201, 200):
-            print("  !! %s HTTP %s %s" % (rel, code, b.get("_error", b)))
-            return 4
-        items.append({"path": rel, "mode": "100644", "type": "blob", "sha": b["sha"]})
+        expected = hashlib.sha1(
+            ("blob %d\0" % len(raw)).encode("ascii") + raw
+        ).hexdigest()
+        if i <= resume_first:
+            sha = expected
+        else:
+            payload = {
+                "content": base64.b64encode(raw).decode("ascii"),
+                "encoding": "base64",
+            }
+            for attempt in range(3):
+                code, b = req("POST", "/repos/%s/git/blobs" % owner_repo,
+                              token, payload, timeout=180)
+                if code in (201, 200):
+                    break
+                if code != -1 or attempt == 2:
+                    print("  !! %s HTTP %s %s" % (rel, code, b.get("_error", b)))
+                    return 4
+                print("  .. %s 网络超时，%d 秒后重试" % (rel, 3 * (attempt + 1)))
+                time.sleep(3 * (attempt + 1))
+            sha = b["sha"]
+            if sha != expected:
+                print("  !! %s 的远端 blob 哈希与本地不一致" % rel)
+                return 4
+        items.append({"path": rel, "mode": "100644", "type": "blob", "sha": sha})
         if i % 10 == 0 or i == len(files):
             print("  %d/%d" % (i, len(files)))
 
@@ -212,10 +235,10 @@ def main():
 
     # 6) commit
     code, newc = req("POST", "/repos/%s/git/commits" % owner_repo, token, {
-        "message": "Add low-repetition v7 frame collections\n\n"
-                   "- 100 square themed frames plus 24 Beijiang editions\n"
-                   "- one-subject layouts and independent square-ring checks\n"
-                   "- updated Skill, illustrated Word copy and GitHub Pages gallery",
+        "message": "Refine clean integrated square frame collections\n\n"
+                   "- remove visible engineering labels, white cards and rectangular patches\n"
+                   "- preserve all original Beijiang ornaments and transparent center contours\n"
+                   "- update 100 + 24 frames, illustrated Word copy and GitHub Pages gallery",
         "tree": tree["sha"],
         "parents": parents,
     })

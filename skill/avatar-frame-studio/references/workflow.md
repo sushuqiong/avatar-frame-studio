@@ -208,7 +208,7 @@ find output -type d \( -iname "*backup*" -o -iname "*备份*" \)  # 应为空
 
 ```bash
 python scripts/check_square_ring.py /path/to/100/PNGs --count 100
-python scripts/check_square_ring.py /path/to/beijiang/PNGs --count 24
+python scripts/check_square_ring.py /path/to/beijiang/PNGs --count 24 --window-mode connected
 ```
 
 扩展模块依赖调用方提供主题字段、真实图像路径、完整方形 mask 和主题小饰件。交付时同时提供来源表；来源可访问不等于取得公开传播或商用授权。

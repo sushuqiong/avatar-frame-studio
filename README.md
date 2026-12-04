@@ -5,39 +5,39 @@
 **从 24 款纪念头像框，到 100 个具体主题：可复现的微信方形透明头像框工作流**
 
 [![GitHub](https://img.shields.io/badge/GitHub-sushuqiong%2Favatar--frame--studio-4f8a80?style=flat-square)](https://github.com/sushuqiong/avatar-frame-studio)
-[![Frames](https://img.shields.io/badge/v7-100%20%2B%2024%20款-3c6e9e?style=flat-square)](#2026-12-04--v7低重复精致版)
-[![Size](https://img.shields.io/badge/2048%C2%B2-RGBA_PNG-c4713f?style=flat-square)](#交付规格)
+[![Frames](https://img.shields.io/badge/v8-100%20%2B%2024%20款-3c6e9e?style=flat-square)](#2026-12-04--净版融合精修)
+[![Size](https://img.shields.io/badge/2048%C2%B2-RGBA_PNG-c4713f?style=flat-square)](#成品入口)
 [![License](https://img.shields.io/badge/code-MIT-8f959b?style=flat-square)](#许可与素材边界)
 
 </div>
 
-![100 款低重复精致版总览](examples/v7/00_总览_100款.jpg)
+![100 款净版融合精修总览](examples/v7/00_总览_100款.jpg)
 
-## 2026-12-04 · v7低重复精致版
+## 2026-12-04 · 净版融合精修
 
-本轮保留完整微信方形、四边连续、中央透明与 75% 窄边，集中修复“同一截图在全景背景、照片卡和分格中反复出现”的问题。
+本轮继续保留完整微信方形、四边连续与中央透明，集中清理头像框里的工程数字和文字，并修复白底照片卡、矩形裁片与重复截图带来的拼接感。
 
 | 成品 | 数量 | 主要改动 |
 |---|---:|---|
-| 100 个具体主题 | 100 张 PNG | 每款至多一个主体主图窗口；人物参考图只出现一次；以不同主题小饰件补足细节 |
-| 北疆纪念头像框 | 24 张 PNG | 每款只保留一个原稿主饰件，不再同时叠加同系列顶部徽章与底部浮雕 |
-| 公众号推广文案 | 1 份 DOCX | 十类、31 张新版配图，文案同步为“一个视觉主角” |
+| 100 个具体主题 | 100 张 PNG | 画面内无编号与铭文；风景单张连续成景；人物与实物只保留一个柔边主景；维持 75% 窄边 |
+| 北疆纪念头像框 | 24 张 PNG | 完整保留原稿框体与徽章；原稿裁片为 0；逐张遵循原稿真实中央透明轮廓 |
+| 公众号推广文案 | 1 份 DOCX | 十类、31 张新版配图，文案同步为“净版融合” |
 
-### 一个主角，不等于极简
+### 干净，不等于极简
 
-- 主体款只保留一处人物、动物、食物或物品主图，不再反复裁切同一张脸。
-- 风景款可有少量不同景别，但局部照片区域至多 3 个。
-- 胶片、拼贴和斜切不再用 6–18 个相似图块铺满四边。
-- 保留两款不同的主题小饰件、细线、展签、玻璃、金属或霓虹材质。
-- 若视觉差异检查报警，先查看最接近的一对实际图片，再改图；不靠放宽阈值通过。
+- 成品画面内不显示编号、参数、主题名、英文铭文或装饰性工程文字。
+- 风景、城市与艺术作品由一张图连续展开，不再重复铺放多格截图。
+- 人物、动物、食物与器物只保留一个清晰主景，取消旋转白卡和硬边贴片。
+- 细线、光点、玻璃、金属与霓虹材质仍然保留，但不压过真实图像。
+- 若视觉差异检查报警，先查看实际图片，再改图；不靠放宽阈值通过。
 
 详细规则与生产参数见 [`references/low-repetition.md`](skill/avatar-frame-studio/references/low-repetition.md)。
 
 ### 北疆 24 款
 
-![北疆24款低重复精致版](examples/v7/00_总览_24款.jpg)
+![北疆24款净版融合版](examples/v7/00_总览_24款.jpg)
 
-雪山、湖泊、极光、草原、铜锅、手抓饭、奶茶等主题继续使用独立来源图像；原稿的徽章、浮雕、冰晶或金属局部每款只选一件作为主饰件。24 张原稿及逐张 SHA-256 记录在交付目录中完整保留，没有覆盖用户原图。
+雪山、湖泊、极光、草原、铜锅、手抓饭、奶茶等主题继续使用独立来源图像；每款完整保留原稿装饰框体，并把少量照片纹理融入原稿颜料层。中央开窗按各原稿真实透明区域生成，避免削掉顶部徽章。24 张原稿及逐张 SHA-256 记录完整保留，没有覆盖用户原图。
 
 ## 成品入口
 
@@ -61,14 +61,14 @@
 ### 两条生产路线
 
 1. **原 24 款 AI 原图路线**：CSV 真值源 → 分段提示词 → 图生图 → 抠底与几何 mask → 预览 → 17 组判据。原有命令和阈值完整保留。
-2. **v7 真实图像边带路线**：独立来源图像 → 单主体构图 → 不同主题小饰件 → 完整方形 mask → 主图数量与几何检查。`photo_ring_low_repetition.py` 是扩展模块，不是旧脚本的即插即用替换。
+2. **净版融合真实图像路线**：独立来源图像 → 连续风景或单一柔边主景 → 无可见工程文字的精细框线 → 完整方形 mask → 几何、融合与视觉差异检查。北疆路线保留完整原稿框体，并按原稿真实透明区域开窗。`photo_ring_low_repetition.py` 是扩展模块，不是旧脚本的即插即用替换。
 
 独立几何检查：
 
 ```bash
 python -m pip install pillow numpy
 python skill/avatar-frame-studio/scripts/check_square_ring.py examples/v7/100头像框_PNG --count 100
-python skill/avatar-frame-studio/scripts/check_square_ring.py examples/v7/北疆纪念头像框_PNG --count 24
+python skill/avatar-frame-studio/scripts/check_square_ring.py examples/v7/北疆纪念头像框_PNG --count 24 --window-mode connected
 ```
 
 ## 原始 24 款方法复盘

@@ -1,31 +1,28 @@
 # -*- coding: utf-8 -*-
-"""低重复摄影边带：每款最多一张完整主体图，其余仅为少量异景别局部。
-
-完整方形四边连续，中央留空由上层 SVG mask 完成。完整主体卡按原图比例
-贴边装裱，不把横图硬塞进竖槽，也不重复同一张人物/商品截图。
-"""
+"""净版融合边框：单张图像连续成景，无可见编号、铭牌或白底照片卡。"""
 from pathlib import Path
 import json
 import math
 import random
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent
 S = 2048
-BANDS = {'top': (56, 56, 1992, 308), 'right': (1800, 308, 1992, 1752),
-         'bottom': (56, 1752, 1992, 1992), 'left': (56, 308, 248, 1752)}
+BANDS = {
+    'top': (56, 56, 1992, 308),
+    'right': (1800, 308, 1992, 1752),
+    'bottom': (56, 1752, 1992, 1992),
+    'left': (56, 308, 248, 1752),
+}
 
 
-def rgb(h):
-    h = h.lstrip('#')
-    return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
+def rgb(value):
+    value = value.lstrip('#')
+    return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def font(n, bold=False):
-    for p in ('C:/Windows/Fonts/msyhbd.ttc' if bold else 'C:/Windows/Fonts/msyh.ttc', 'C:/Windows/Fonts/arial.ttf'):
-        if Path(p).exists():
-            return ImageFont.truetype(p, n)
-    return ImageFont.load_default()
+def palette(d):
+    return tuple(rgb(c) for c in d['colors'])
 
 
 def crop(im, size, center=(.5, .5)):
@@ -33,55 +30,8 @@ def crop(im, size, center=(.5, .5)):
 
 
 def grade(im, amount=1):
-    return ImageEnhance.Color(ImageEnhance.Contrast(im).enhance(1.04 + amount * .055)).enhance(.94 + amount * .18)
-
-
-def palette(d):
-    return map(rgb, d['colors'])
-
-
-def base(d, soft=None):
-    a, b, accent, dark, light = palette(d)
-    im = Image.new('RGB', (S, S), dark)
-    # 轻微材质渐变只是承托，不冒充主题图片。
-    ov = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(ov)
-    for k in range(16):
-        col = a if k % 3 else b
-        dr.line((56, 60 + k * 15, 1992, 60 + k * 15), fill=col + (9 + k,), width=5)
-    im = Image.alpha_composite(im.convert('RGBA'), ov).convert('RGB')
-    if soft:
-        im = Image.blend(im, soft, .28)
-    return im
-
-
-def strip(canvas, im, box, center=(.5, .5), outline=None):
-    x0, y0, x1, y1 = map(int, box)
-    canvas.paste(crop(im, (x1-x0, y1-y0), center), (x0, y0))
-    if outline:
-        ImageDraw.Draw(canvas).rectangle((x0, y0, x1-1, y1-1), outline=outline, width=3)
-
-
-def label(canvas, text, xy, d, size=28, vertical=False, accent=False):
-    a, b, ac, dark, light = palette(d)
-    dr = ImageDraw.Draw(canvas)
-    if vertical:
-        layer = Image.new('RGBA', (max(440, len(text)*size+50), size+24), (0, 0, 0, 0))
-        ImageDraw.Draw(layer).text((5, 1), text, font=font(size, True), fill=ac if accent else light)
-        layer = layer.rotate(90, expand=True)
-        canvas.paste(layer, xy, layer)
-    else:
-        dr.text(xy, text, font=font(size, True), fill=ac if accent else light,
-                stroke_width=1, stroke_fill=dark)
-
-
-def focus_points(im, seed):
-    rng = random.Random(seed)
-    # 不重复同一个取景框：横向和纵向焦点均分离。
-    return [(.18+rng.random()*.13, .22+rng.random()*.17),
-            (.66+rng.random()*.18, .26+rng.random()*.18),
-            (.34+rng.random()*.18, .62+rng.random()*.19),
-            (.73+rng.random()*.14, .67+rng.random()*.15)]
+    im = ImageEnhance.Contrast(im).enhance(1.035 + amount * .045)
+    return ImageEnhance.Color(im).enhance(.98 + amount * .13)
 
 
 def needs_full_subject(d):
@@ -89,413 +39,258 @@ def needs_full_subject(d):
         return False
     if d['category'] in ('甜品与食物', '萌宠与表情', '珠宝与幻想', '动漫与游戏'):
         return True
-    return d['id'] in {'005', '006', '009', '022', '023', '024', '025', '027', '028', '030', '051', '052', '053', '054', '056', '057', '058', '062', '064', '066', '070', '071', '072', '073', '074', '075', '076', '078', '082', '083', '084', '085', '086', '087', '088', '089'}
+    return d['id'] in {
+        '005', '006', '009', '022', '023', '024', '025', '027', '028', '030',
+        '051', '052', '053', '054', '056', '057', '058', '062', '064', '066',
+        '070', '071', '072', '073', '074', '075', '076', '078', '082', '083',
+        '084', '085', '086', '087', '088', '089'
+    }
 
 
-def quiet_band(canvas, side, d, variant=0):
-    """用与图像不同的金属、织物或色彩边带平衡构图，四边不留断口。"""
-    a, b, accent, dark, light = palette(d)
-    x0, y0, x1, y1 = BANDS[side]
-    dr = ImageDraw.Draw(canvas)
-    dr.rectangle((x0, y0, x1, y1), fill=tuple(min(255, int(c*.73+18)) for c in dark))
-    if side in ('top', 'bottom'):
-        yy = y0 + 20 + (variant * 37) % max(30, y1-y0-45)
-        dr.line((x0+38, yy, x1-38, yy), fill=a, width=4)
-        dr.line((x0+165, yy+12, x1-210, yy+12), fill=light, width=2)
-        for k in range(3):
-            xx = x0 + 95 + ((k*337+variant*191) % (x1-x0-190))
-            dr.ellipse((xx, yy+34, xx+5, yy+39), fill=accent)
-    else:
-        xx = x0 + 24 + (variant*29) % max(30, x1-x0-48)
-        dr.line((xx, y0+38, xx, y1-38), fill=a, width=4)
-        dr.line((xx+13, y0+160, xx+13, y1-130), fill=light, width=2)
-        for k in range(4):
-            yy = y0 + 96 + ((k*271+variant*109) % (y1-y0-192))
-            dr.rectangle((xx+28, yy, xx+34, yy+12), fill=accent)
+def tint_layer(size, color, alpha):
+    return Image.new('RGBA', size, tuple(color) + (int(alpha),))
 
 
-def pano(canvas, im, d, rng):
-    if needs_full_subject(d):
-        quiet_band(canvas, 'top', d, 1)
-        strip(canvas, im, BANDS['bottom'], (.52, .72))
-        quiet_band(canvas, 'left', d, 2)
-        quiet_band(canvas, 'right', d, 3)
-    else:
-        p = crop(im, (S, S), (.22+(int(d['id'])%5)*.13, .31+(int(d['id'])%3)*.16))
-        canvas.paste(p, (0, 0))
-        a, b, ac, dark, light = palette(d)
-        # 每条边只出现一次，属于同一场景的连续环绕，不是截图卡片。
-        ImageDraw.Draw(canvas).line((66, 294, 1980, 294), fill=light, width=2)
-
-
-def four_cuts(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    rotate = int(d['id']) % 4
-    sides = ['top', 'right', 'bottom', 'left']
-    for k in range(4):
-        side = sides[(k+rotate)%4]
-        if k < 2:
-            strip(canvas, im, BANDS[side], pts[(k+int(d['id']))%4])
-        else:
-            quiet_band(canvas, side, d, k+int(d['id']))
-    label(canvas, d['id']+' / '+d['name'], (97, 1820), d, 30)
-
-
-def film(canvas, im, d, rng):
-    a, b, ac, dark, light = palette(d)
-    pts = focus_points(im, d['seed'])
-    # 两枚局部 + 一条宽银幕细节；其余边只用胶片齿孔与铭文。
-    for j, (x0, x1) in enumerate(((74, 945), (965, 1974))):
-        strip(canvas, im, (x0, 76, x1, 290), pts[j], light)
-    strip(canvas, im, (65, 1830, 1982, 1975), pts[2])
-    quiet_band(canvas, 'left', d, int(d['id']))
-    quiet_band(canvas, 'right', d, int(d['id'])+2)
-    dr = ImageDraw.Draw(canvas)
-    for j in range(15):
-        x = 89+j*132
-        dr.rounded_rectangle((x, 59, x+34, 67), 2, fill=light)
-    label(canvas, 'FRAME '+d['id'], (83, 1775), d, 23)
-
-
-def editorial(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    side = 'left' if int(d['id']) % 2 else 'right'
-    other = 'right' if side == 'left' else 'left'
-    strip(canvas, im, BANDS['top'], pts[0])
-    strip(canvas, im, BANDS[side], pts[1])
-    quiet_band(canvas, other, d, int(d['id']))
-    quiet_band(canvas, 'bottom', d, int(d['id'])+2)
-    label(canvas, d['name'], (102, 1800), d, 48)
-    label(canvas, 'ONE STORY / '+d['id'], (107, 1872), d, 22, accent=True)
-
-
-def photo_card(im, size, center=(.5, .5), paper=True):
-    w, h = size
-    pad = 8 if paper else 0
-    card = Image.new('RGBA', (w+pad*2, h+pad*2), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(card)
-    if paper:
-        dr.rounded_rectangle((0, 0, card.width-1, card.height-1), radius=7,
-                             fill=(247, 244, 239, 255), outline=(255, 255, 255, 255), width=2)
-    card.paste(crop(im, (w, h), center), (pad, pad))
-    if paper:
-        dr.rectangle((pad, pad, pad+w-1, pad+h-1), outline=(38, 31, 44, 70), width=1)
-    return card
-
-
-def paste_rotated(canvas, card, center, angle):
-    rot = card.rotate(angle, Image.Resampling.BICUBIC, expand=True)
-    canvas.paste(rot, (int(center[0]-rot.width/2), int(center[1]-rot.height/2)), rot)
-
-
-def polaroid(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    for side in BANDS:
-        quiet_band(canvas, side, d, int(d['id'])+len(side))
-    # 两张不同景别局部，绝不复制整张截图。
-    horizontal = int(d['id']) % 2 == 0
-    boxes = [((470, 173), (510, 177), -4), ((145, 1030) if horizontal else (1878, 1060),
-             (128, 440), 5)]
-    for k, (center, size, angle) in enumerate(boxes):
-        card = photo_card(im, size, pts[k], True)
-        paste_rotated(canvas, card, center, angle)
-    label(canvas, d['name'], (1030, 1820), d, 37)
-
-
-def neon(canvas, im, d, rng):
-    a, b, ac, dark, light = palette(d)
-    pts = focus_points(im, d['seed'])
-    if needs_full_subject(d):
-        strip(canvas, im, BANDS['bottom'], pts[2])
-        for side in ('top', 'left', 'right'):
-            quiet_band(canvas, side, d, len(side))
-    else:
-        canvas.paste(crop(ImageEnhance.Color(im).enhance(.8), (S, S), pts[1]), (0, 0))
-        veil = Image.new('RGBA', (S, S), dark+(95,))
-        canvas.paste(veil, (0, 0), veil)
-    dr = ImageDraw.Draw(canvas)
-    dr.line((67, 70, 1940, 70), fill=b, width=7)
-    dr.line((66, 1980, 1980, 1980), fill=a, width=4)
-    dr.line((68, 82, 68, 1730), fill=ac, width=4)
-    if int(d['id']) % 2:
-        label(canvas, d['name'], (112, 86), d, 37, accent=True)
-
-
-def gallery(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    # 两条连续照片边与两条展签边形成非对称画廊。
-    first, second = ('top', 'left') if int(d['id']) % 2 else ('bottom', 'right')
-    strip(canvas, im, BANDS[first], pts[0])
-    strip(canvas, im, BANDS[second], pts[2])
-    for k, side in enumerate(BANDS):
-        if side not in (first, second):
-            quiet_band(canvas, side, d, k)
-    label(canvas, 'COLLECTION / '+d['id'], (105, 1820 if first == 'top' else 92), d, 25)
-
-
-def collage(canvas, im, d, rng):
-    # 最多三个不同局部，取代八格重复拼贴。
-    pts = focus_points(im, d['seed'])
-    split = 820+(int(d['id'])%4)*185
-    strip(canvas, im, (56, 56, split, 308), pts[0])
-    # 左段为照片，右段留给一块简洁的主题铭牌。
-    strip(canvas, im, BANDS['left'], pts[1])
-    strip(canvas, im, (1080, 1752, 1992, 1992), pts[2])
-    quiet_band(canvas, 'right', d, int(d['id']))
-    a, b, ac, dark, light = palette(d)
-    dr = ImageDraw.Draw(canvas)
-    dr.rectangle((split+10, 57, 1990, 306), fill=dark)
-    dr.line((split+50, 110, 1900, 110), fill=ac, width=5)
-    label(canvas, d['name'], (split+52, 149), d, 33)
-
-
-def macro(canvas, im, d, rng):
-    if needs_full_subject(d):
-        strip(canvas, im, BANDS['left'], (.35, .48))
-        for side in ('top', 'right', 'bottom'):
-            quiet_band(canvas, side, d, len(side))
-    else:
-        canvas.paste(crop(im, (S, S), (.47, .52)), (0, 0))
-    a, b, ac, dark, light = palette(d)
-    dr = ImageDraw.Draw(canvas)
-    x = 118+(int(d['id'])%6)*271
-    dr.line((x-14, 90, x+14, 90), fill=light, width=2)
-    dr.line((x, 76, x, 104), fill=light, width=2)
-
-
-def diptych(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    split = 710+(int(d['id'])%4)*230
-    strip(canvas, im, (56, 56, split, 308), pts[0])
-    strip(canvas, im, (split+10, 56, 1992, 308), pts[1])
-    strip(canvas, im, BANDS['left'], pts[2])
-    for side in ('right', 'bottom'):
-        quiet_band(canvas, side, d, int(d['id'])+len(side))
-    label(canvas, d['id']+' / '+d['name'], (99, 1820), d, 33)
-
-
-def diagonal(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    for side in BANDS:
-        quiet_band(canvas, side, d, int(d['id'])+len(side))
-    for k, (center, angle, size) in enumerate([((485, 177), -5, (650, 178)),
-                                               ((1880, 970), 91, (560, 138)),
-                                               ((1200, 1872), 3, (680, 170))]):
-        card = photo_card(im, size, pts[k], False)
-        paste_rotated(canvas, card, center, angle)
-    a, b, ac, dark, light = palette(d)
-    ImageDraw.Draw(canvas).line((80, 85, 300, 85), fill=ac, width=5)
-
-
-def material(canvas, im, d, rng):
-    pts = focus_points(im, d['seed'])
-    canvas.paste(crop(im, (S, S), pts[2]), (0, 0))
-    # 单层透明材质，不再悬浮重复多个卡片。
-    a, b, ac, dark, light = palette(d)
-    ov = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(ov)
-    x = 70 if int(d['id'])%2 else 1760
-    dr.rounded_rectangle((x, 360, x+205, 1540), 10, fill=dark+(90,), outline=light+(190,), width=2)
-    canvas.paste(ov, (0, 0), ov)
-    label(canvas, d['name'], (111, 1820), d, 45)
-
-
-def graphic_ring(canvas, im, d):
-    """人物/实物只保留一次完整图像，其他边做有主题的编辑装饰。
-
-    不再从同一张人物图裁出第二张脸，也不把白底商品图拉成四边背景。
-    十二种边带仍采用不同的线条、色块、材质和铭文组织。
-    """
-    a, b, ac, dark, light = palette(d)
-    avg = im.resize((1, 1), Image.Resampling.BOX).getpixel((0, 0))
-    layout = d['photo_layout']
-    # 照片平均色只作少量调和，不能把所有主题压成相同的灰褐色。
-    chroma_map = {'four_cuts': b, 'film': ac, 'gallery': ac,
-                  'diptych': ac, 'diagonal': ac, 'material': a}
-    if layout == 'polaroid':
-        # 萌宠、甜品和自然保留柔润主色；城市、节庆与珠宝使用强调色。
-        chroma = a if d['category'] in ('萌宠与表情', '甜品与食物', '自然与远方') else ac
-    else:
-        # 微距使用高饱和强调色；接近白色的强调色则退回主色。
-        chroma = (ac if max(ac)-min(ac)>45 else a) if layout == 'macro' else chroma_map.get(layout, a)
-    tint = tuple(int(dark[k]*.12 + avg[k]*.06 + chroma[k]*.82) for k in range(3))
-    pale = tuple(min(250, int(light[k]*.34 + chroma[k]*.60 + avg[k]*.06)) for k in range(3))
-    dr = ImageDraw.Draw(canvas)
-    idx = int(d['id'])
-    ramp = Image.linear_gradient('L').resize((S, S), Image.Resampling.BICUBIC)
-    if (idx + len(layout)) % 2:
+def gradient_wash(canvas, color_a, color_b, horizontal=False, opacity=.24):
+    ramp = Image.linear_gradient('L')
+    if horizontal:
         ramp = ramp.rotate(90)
-    # 拍立得采用有主题色的明亮相纸；画廊按原图明度选择纸张或深色展墙。
-    if layout == 'polaroid' or (layout == 'gallery' and sum(avg) > 440):
-        material_bg = ImageOps.colorize(ramp, black=pale, white=light, mid=tuple(min(255,c+20) for c in chroma))
-        canvas.paste(Image.blend(material_bg, Image.new('RGB',(S,S),pale), .50), (0, 0))
-        ink = dark
-    else:
-        material_bg = ImageOps.colorize(ramp, black=dark, white=tuple(min(255,c+45) for c in tint), mid=tint)
-        canvas.paste(material_bg, (0, 0))
-        ink = light
-    if layout == 'pano':
-        dr.rectangle((56, 56, 1992, 308), fill=tuple(min(255, c+18) for c in tint))
-        dr.line((70, 292, 1975, 292), fill=ac, width=4)
-        dr.line((70, 1770, 1975, 1770), fill=light, width=2)
-        for x in (85, 1955):
-            dr.line((x, 340, x, 1710), fill=b, width=3)
-    elif layout == 'four_cuts':
-        dr.rectangle(BANDS['top'], fill=dark)
-        dr.rectangle(BANDS['left'], fill=tuple(min(255, c+22) for c in tint))
-        dr.line((70, 1968, 1970, 1968), fill=ac, width=7)
-        dr.line((1970, 330, 1970, 1710), fill=light, width=3)
-    elif layout == 'film':
-        for j in range(15):
-            x = 85+j*132
-            dr.rounded_rectangle((x, 66, x+40, 78), 3, fill=light)
-            dr.rounded_rectangle((x, 1970, x+40, 1982), 3, fill=light)
-        dr.line((75, 291, 1975, 291), fill=a, width=3)
-        label(canvas, 'FRAME / '+d['id'], (100, 1790), d, 25)
-    elif layout == 'editorial':
-        dr.rectangle(BANDS['top'], fill=dark)
-        dr.line((95, 271, 1110, 271), fill=ac, width=7)
-        label(canvas, d['name'], (105, 1800), d, 48)
-        label(canvas, 'THE PORTRAIT EDIT / '+d['id'], (110, 1875), d, 20)
-        dr.line((1900, 380, 1900, 1630), fill=a, width=4)
-    elif layout == 'polaroid':
-        for k in range(8):
-            x = 90+k*247
-            dr.line((x, 78+(k%2)*17, x+132, 78+(k%2)*17), fill=ink, width=2)
-        dr.line((80, 1840, 1970, 1840), fill=ac, width=3)
-        label(canvas, 'A LITTLE FAVOURITE', (112, 1890), d, 24)
-    elif layout == 'neon':
-        # 霓虹不是统一灰色边：上下边使用相反的高饱和光区。
-        top_glow=tuple(int(dark[k]*.45+b[k]*.55) for k in range(3))
-        bottom_glow=tuple(int(dark[k]*.43+a[k]*.57) for k in range(3))
-        dr.rectangle(BANDS['top'],fill=top_glow)
-        dr.rectangle(BANDS['bottom'],fill=bottom_glow)
-        dr.line((68, 70, 1975, 70), fill=light, width=5)
-        dr.line((68, 292, 1975, 292), fill=b, width=8)
-        dr.line((70, 1974, 1974, 1974), fill=a, width=8)
-        dr.line((72, 86, 72, 1720), fill=ac, width=7)
-        for j in range(4):
-            y = 420+j*310
-            dr.line((1810, y, 1970, y-75), fill=b if j%2 else a, width=5)
-            dr.line((1840, y+24, 1960, y-24), fill=ac, width=2)
-        label(canvas, d['name'], (110, 112), d, 40, accent=True)
-    elif layout == 'gallery':
-        dr.rectangle((72, 72, 1975, 1975), outline=ink, width=3)
-        dr.line((95, 285, 760, 285), fill=ac, width=5)
-        dr.line((1790, 340, 1790, 1700), fill=a, width=3)
-        label(canvas, 'COLLECTION / '+d['id'], (107, 1810), d, 26)
-    elif layout == 'collage':
-        dr.rectangle((56, 56, 740, 308), fill=dark)
-        dr.rectangle((750, 56, 1992, 308), fill=tuple(min(255, c+22) for c in tint))
-        dr.rectangle((56, 1752, 1270, 1992), fill=tuple(min(255, c+16) for c in tint))
-        dr.line((1288, 1810, 1940, 1810), fill=ac, width=5)
-        label(canvas, d['name'], (805, 108), d, 32)
-    elif layout == 'macro':
-        dr.line((76, 86, 1970, 86), fill=light, width=2)
-        dr.line((76, 1774, 1970, 1774), fill=ac, width=4)
-        x = 150+(idx%6)*267
-        dr.line((x-14, 126, x+14, 126), fill=light, width=2)
-        dr.line((x, 112, x, 140), fill=light, width=2)
-        label(canvas, d['id']+' · OBJECT STUDY', (102, 1880), d, 23)
-    elif layout == 'diptych':
-        split = 710+(idx%4)*230
-        dr.rectangle((56, 56, split, 308), fill=dark)
-        dr.line((split+35, 90, split+35, 275), fill=ac, width=6)
-        dr.line((1935, 350, 1935, 1690), fill=a, width=3)
-        label(canvas, d['id']+' / '+d['name'], (103, 1820), d, 33)
-    elif layout == 'diagonal':
-        for x, y, dx, dy, col in ((95, 95, 330, 85, ac), (1815, 490, 105, 330, b),
-                                   (1120, 1870, 550, -75, light)):
-            dr.line((x, y, x+dx, y+dy), fill=col, width=4)
-            dr.line((x, y+14, x+dx, y+dy+14), fill=a, width=2)
-        label(canvas, d['name'], (112, 1810), d, 34)
-    elif layout == 'material':
-        ov = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-        od = ImageDraw.Draw(ov)
-        od.rounded_rectangle((72, 72, 1974, 292), 12, fill=light+(25,), outline=light+(175,), width=2)
-        od.rounded_rectangle((76, 360, 231, 1640), 10, fill=a+(28,), outline=ac+(170,), width=2)
-        canvas.paste(ov, (0, 0), ov)
-        label(canvas, d['name'], (115, 1820), d, 43)
+    ramp = ramp.resize(canvas.size, Image.Resampling.BICUBIC)
+    colors = ImageOps.colorize(ramp, black=tuple(color_a), white=tuple(color_b)).convert('RGBA')
+    colors.putalpha(ramp.point(lambda p: int(255 * opacity)))
+    return Image.alpha_composite(canvas.convert('RGBA'), colors).convert('RGB')
 
 
-RENDERERS = {'pano': pano, 'four_cuts': four_cuts, 'film': film, 'editorial': editorial,
-             'polaroid': polaroid, 'neon': neon, 'gallery': gallery, 'collage': collage,
-             'macro': macro, 'diptych': diptych, 'diagonal': diagonal, 'material': material}
+def soft_vignette(canvas, dark, strength=.22):
+    ramp = Image.radial_gradient('L').resize(canvas.size, Image.Resampling.BICUBIC)
+    layer = Image.new('RGBA', canvas.size, tuple(dark) + (0,))
+    layer.putalpha(ramp.point(lambda p: int(p * strength)))
+    return Image.alpha_composite(canvas.convert('RGBA'), layer).convert('RGB')
 
 
-def contain_card(im, side, d, angle=0):
-    """只装裱一个主图窗口；横图突出主体，竖图给人物一个清晰近景。"""
-    ratio = im.width/im.height
-    if side in ('top', 'bottom'):
-        if ratio > 1.28:
-            p = crop(im, (620, 202), (.50, .53))
-        else:
-            p = ImageOps.contain(im, (300, 202), Image.Resampling.LANCZOS)
-    elif d['category'] == '动漫与游戏':
-        # 角色参考图保留完整比例，不能把竖图裁成只剩半张脸的窄条。
-        p = ImageOps.contain(im, (168, 580), Image.Resampling.LANCZOS)
-    elif d['category'] in ('萌宠与表情', '甜品与食物'):
-        p = crop(im, (168, 440), (.50, .46))
-    else:
-        p = ImageOps.contain(im, (168, 580), Image.Resampling.LANCZOS)
-    pad = 8
+def star(draw, x, y, r, color):
+    pts = [(x, y-r), (x+r*.24, y-r*.24), (x+r, y), (x+r*.24, y+r*.24),
+           (x, y+r), (x-r*.24, y+r*.24), (x-r, y), (x-r*.24, y-r*.24)]
+    draw.polygon(pts, fill=tuple(color))
+
+
+def scene_finish(canvas, d):
+    """只添加光线、材质和少量图形，不写任何文字。"""
     a, b, ac, dark, light = palette(d)
-    card = Image.new('RGBA', (p.width+pad*2, p.height+pad*2), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(card)
-    dr.rounded_rectangle((0, 0, card.width-1, card.height-1), 7,
-                         fill=(247, 244, 238, 255), outline=light+(255,), width=2)
-    card.paste(p, (pad, pad))
-    dr.rectangle((pad, pad, pad+p.width-1, pad+p.height-1), outline=dark+(135,), width=2)
-    return card.rotate(angle, Image.Resampling.BICUBIC, expand=True)
-
-
-def preserve_subject(canvas, im, d):
     idx = int(d['id'])
-    portrait = im.height > im.width*1.12
-    if portrait:
-        sides = ['left', 'right']
-    else:
-        sides = ['top', 'bottom']
-    side = sides[(idx + idx//10) % 2]
-    angle = [-3, 2, 0, -1, 3][idx%5]
-    card = contain_card(im, side, d, angle)
-    if side == 'top':
-        xy = ([160, 650, 1220][idx%3], 66)
-    elif side == 'bottom':
-        xy = ([1190, 650, 155][idx%3], 1758)
-    elif side == 'left':
-        xy = (59, [340, 720, 1010][idx%3])
-    else:
-        xy = (1805, [1010, 650, 350][idx%3])
-    canvas.paste(card, xy, card)
-    return {'full_subject_cards': 1, 'full_subject_side': side,
-            'source_aspect': round(im.width/im.height, 4), 'detail_regions': 0}
+    layout = d['photo_layout']
+    rng = random.Random(d['seed'] + 9187)
+    canvas = canvas.convert('RGBA')
+    line = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    dr = ImageDraw.Draw(line)
+
+    if layout == 'pano':
+        dr.arc((72, 72, 1976, 1976), 198, 326, fill=light + (185,), width=4)
+        dr.arc((72, 72, 1976, 1976), 18, 128, fill=ac + (150,), width=3)
+        star(dr, 165 + idx % 5 * 173, 111, 13, light)
+    elif layout == 'four_cuts':
+        dr.rectangle((56, 56, 1992, 308), outline=light + (120,), width=3)
+        dr.line((90, 1810, 760, 1810), fill=ac + (210,), width=8)
+        dr.line((1760, 410, 1760, 940), fill=light + (160,), width=4)
+    elif layout == 'film':
+        for j in range(9):
+            x = 126 + j * 207
+            dr.rounded_rectangle((x, 73, x + 76, 82), 4, fill=light + (155,))
+        dr.line((92, 1908, 1928, 1908), fill=ac + (145,), width=3)
+    elif layout == 'editorial':
+        dr.line((96, 260, 1050, 260), fill=light + (190,), width=5)
+        dr.line((1890, 390, 1890, 1310), fill=ac + (185,), width=6)
+        star(dr, 1888, 1450, 17, light)
+    elif layout == 'polaroid':
+        for j in range(5):
+            x = 118 + j * 353
+            dr.line((x, 105 + (j % 2) * 22, x + 142, 105 + (j % 2) * 22), fill=dark + (85,), width=3)
+        dr.arc((84, 84, 1964, 1964), 112, 205, fill=light + (140,), width=4)
+    elif layout == 'neon':
+        glow = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        gd.line((74, 82, 1930, 82), fill=b + (220,), width=15)
+        gd.line((82, 1934, 1938, 1934), fill=ac + (210,), width=13)
+        gd.line((86, 110, 86, 1670), fill=a + (190,), width=10)
+        blur = glow.filter(ImageFilter.GaussianBlur(18))
+        canvas = Image.alpha_composite(canvas, blur)
+        canvas = Image.alpha_composite(canvas, glow)
+        for j in range(3):
+            y = 480 + j * 330
+            dr.line((1840, y, 1950, y - 85), fill=light + (170,), width=4)
+    elif layout == 'gallery':
+        dr.rectangle((79, 79, 1969, 1969), outline=light + (115,), width=3)
+        dr.line((98, 285, 750, 285), fill=ac + (170,), width=5)
+        dr.ellipse((1790, 1470, 1810, 1490), fill=light + (190,))
+    elif layout == 'collage':
+        dr.polygon([(56, 56), (720, 56), (530, 308), (56, 308)], fill=dark + (48,))
+        dr.polygon([(1390, 1752), (1992, 1600), (1992, 1992), (1240, 1992)], fill=ac + (44,))
+        dr.line((95, 1880, 800, 1880), fill=light + (170,), width=4)
+    elif layout == 'macro':
+        x = 180 + idx % 6 * 280
+        dr.ellipse((x - 13, 93, x + 13, 119), outline=light + (200,), width=3)
+        dr.line((95, 1794, 1930, 1794), fill=ac + (135,), width=4)
+    elif layout == 'diptych':
+        split = 680 + idx % 4 * 230
+        dr.line((split, 70, split - 85, 290), fill=light + (165,), width=5)
+        dr.line((1885, 390, 1885, 1520), fill=ac + (145,), width=4)
+        star(dr, 240 + idx % 4 * 390, 1870, 12, light)
+    elif layout == 'diagonal':
+        for off, col, alpha in ((0, ac, 155), (24, light, 105), (47, b, 110)):
+            dr.line((92 + off, 105, 420 + off, 72), fill=col + (alpha,), width=5)
+        dr.line((1430, 1920, 1930, 1835), fill=light + (145,), width=5)
+    elif layout == 'material':
+        dr.rounded_rectangle((73, 73, 1975, 292), 22, outline=light + (125,), width=4)
+        dr.rounded_rectangle((76, 360, 231, 1600), 20, outline=ac + (115,), width=3)
+        for _ in range(3):
+            x = rng.choice((120, 1900)) + rng.randint(-18, 18)
+            y = rng.randint(420, 1540)
+            star(dr, x, y, rng.randint(7, 13), light)
+
+    canvas = Image.alpha_composite(canvas, line)
+    return canvas.convert('RGB')
 
 
-def detail_count(d):
-    return {'pano': 1, 'four_cuts': 2, 'film': 3, 'editorial': 2, 'polaroid': 2,
-            'neon': 1, 'gallery': 2, 'collage': 3, 'macro': 1, 'diptych': 3,
-            'diagonal': 3, 'material': 1}[d['photo_layout']]
+def continuous_scene(im, d):
+    idx = int(d['id'])
+    layout = d['photo_layout']
+    centers = [(.42, .40), (.60, .46), (.48, .62), (.68, .34), (.34, .55)]
+    center = centers[(idx * 3 + idx // 10) % len(centers)]
+    source = im
+    if d['id'] == '008':
+        # 原图黑洞位于画面中心；放大明亮吸积环，让中央透明窗外也有完整光弧。
+        w, h = im.size
+        source = im.crop((int(w*.319), int(h*.288), int(w*.681), int(h*.650)))
+    elif layout == 'macro':
+        w, h = im.size
+        source = im.crop((int(w*.10), int(h*.08), int(w*.90), int(h*.92)))
+    canvas = crop(source, (S, S), center)
+    canvas = grade(canvas, 1.15)
+    a, b, ac, dark, light = palette(d)
+
+    if layout in ('pano', 'macro', 'material'):
+        canvas = soft_vignette(canvas, dark, .18)
+    elif layout == 'four_cuts':
+        canvas = gradient_wash(canvas, dark, a, horizontal=True, opacity=.24)
+    elif layout == 'film':
+        canvas = ImageEnhance.Contrast(canvas).enhance(1.09)
+        canvas = gradient_wash(canvas, dark, b, opacity=.14)
+    elif layout == 'editorial':
+        canvas = gradient_wash(canvas, a, light, horizontal=True, opacity=.18)
+    elif layout == 'polaroid':
+        canvas = Image.blend(canvas, Image.new('RGB', canvas.size, light), .13)
+        canvas = ImageEnhance.Color(canvas).enhance(.88)
+    elif layout == 'neon':
+        canvas = Image.blend(canvas, Image.new('RGB', canvas.size, dark), .32)
+        canvas = ImageEnhance.Color(canvas).enhance(1.28)
+    elif layout == 'gallery':
+        canvas = soft_vignette(canvas, dark, .30)
+    elif layout == 'collage':
+        canvas = gradient_wash(canvas, a, ac, horizontal=True, opacity=.24)
+    elif layout == 'diptych':
+        canvas = gradient_wash(canvas, dark, b, horizontal=False, opacity=.22)
+    elif layout == 'diagonal':
+        canvas = gradient_wash(canvas, a, dark, horizontal=True, opacity=.18)
+    return scene_finish(canvas, d)
+
+
+def soft_mask(size, radius=28, feather=12):
+    mask = Image.new('L', size, 0)
+    dr = ImageDraw.Draw(mask)
+    dr.rounded_rectangle((2, 2, size[0]-3, size[1]-3), radius=radius, fill=255)
+    return mask.filter(ImageFilter.GaussianBlur(feather)) if feather else mask
+
+
+def integrated_subject(canvas, im, d):
+    """一个清晰主景融在一条边上；无旋转、无白卡、无重复局部。"""
+    idx = int(d['id'])
+    a, b, ac, dark, light = palette(d)
+    ratio = im.width / im.height
+    side = 'top' if d['id'] == '091' else ('top', 'bottom')[(idx + idx // 10) % 2]
+    canvas = canvas.convert('RGBA')
+
+    if .84 <= ratio <= 1.20:
+        # 方形商品或玩偶保留完整主体，用柔边而不是白底相纸装裱。
+        piece = ImageOps.contain(im, (252, 252), Image.Resampling.LANCZOS)
+        width, height = piece.size
+        center = (.50, .50)
+    elif ratio > 1.20:
+        width = 700 + idx % 3 * 90
+        height = 240
+        piece = crop(im, (width, height), (.50, .50 if side == 'top' else .58))
+        center = (.50, .50)
+    else:
+        # 竖图保留方形脸部／主体近景，既不拉成长条，也不只剩眼睛。
+        width = height = 252
+        center = (.45, .30) if d['id'] == '091' else (.50, .38)
+        piece = crop(im, (width, height), center)
+    piece = grade(piece, 1.2).convert('RGBA')
+    if .84 <= ratio <= 1.20:
+        mask = Image.new('L', piece.size, 0)
+        ImageDraw.Draw(mask).ellipse((3, 3, piece.width-4, piece.height-4), fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(22))
+    else:
+        mask = soft_mask(piece.size, radius=72, feather=18)
+    x_choices = [150, 735, 1992 - piece.width - 150]
+    x0 = x_choices[idx % 3]
+    y0 = 56 if side == 'top' else 1992 - piece.height
+    canvas.paste(piece, (int(x0), int(y0)), mask)
+
+    # 窄光带与柔边主景重叠，视觉上属于同一框体，而非悬浮贴片。
+    glow = Image.new('RGBA', canvas.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    line_y = 296 if side == 'top' else 1764
+    gd.line((max(95, x0-30), line_y, min(1940, x0+piece.width+30), line_y), fill=ac + (165,), width=4)
+    canvas = Image.alpha_composite(canvas, glow.filter(ImageFilter.GaussianBlur(7)))
+    canvas = Image.alpha_composite(canvas, glow)
+    return canvas.convert('RGB'), {
+        'full_subject_cards': 1,
+        'full_subject_side': side,
+        'source_aspect': round(ratio, 4),
+        'detail_regions': 0,
+        'continuous_scene': True,
+        'visible_text': False,
+        'integration': 'single_soft_edge_scene',
+    }
+
+
+def subject_backdrop(im, d):
+    a, b, ac, dark, light = palette(d)
+    base = crop(im, (S, S), (.50, .46)).filter(ImageFilter.GaussianBlur(30))
+    base = ImageEnhance.Color(base).enhance(1.04)
+    # 银白耳饰使用深色丝绒氛围，不再与暖色动物主景共享浅棕底。
+    velvet = d['id'] == '086'
+    base = Image.blend(base, Image.new('RGB', base.size, dark), .66 if velvet else .12)
+    base = gradient_wash(base, a, b, horizontal=int(d['id']) % 2 == 0, opacity=.40 if velvet else .27)
+    return scene_finish(base, d)
 
 
 def build_band(d, path, out, stats_path=None):
     im = ImageOps.exif_transpose(Image.open(path)).convert('RGB')
-    im = grade(im)
-    canvas = base(d)
-    rng = random.Random(d['seed']+7000)
-    stats = {'full_subject_cards': 0, 'detail_regions': detail_count(d)}
-    if needs_full_subject(d):
-        graphic_ring(canvas, im, d)
-        stats = preserve_subject(canvas, im, d)
+    if d.get('_beijiang'):
+        canvas = continuous_scene(im, d)
+        canvas = Image.blend(canvas, canvas.filter(ImageFilter.GaussianBlur(2)), .32)
+        stats = {
+            'full_subject_cards': 0, 'detail_regions': 0, 'continuous_scene': True,
+            'visible_text': False, 'integration': 'single_continuous_scene',
+        }
+    elif needs_full_subject(d):
+        canvas = subject_backdrop(im, d)
+        canvas, stats = integrated_subject(canvas, im, d)
     else:
-        RENDERERS[d['photo_layout']](canvas, im, d, rng)
+        canvas = continuous_scene(im, d)
+        stats = {
+            'full_subject_cards': 0, 'detail_regions': 0, 'continuous_scene': True,
+            'visible_text': False, 'integration': 'single_continuous_scene',
+        }
+
     a, b, ac, dark, light = palette(d)
-    ov = Image.new('RGBA', (S, S), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(ov)
-    dr.rectangle((56, 56, 1991, 1991), outline=dark+(240,), width=13)
-    dr.rectangle((65, 65, 1982, 1982), outline=light+(190,), width=3)
-    canvas = Image.alpha_composite(canvas.convert('RGBA'), ov).convert('RGB')
-    canvas.save(out, quality=94, subsampling=0)
+    finish = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(finish)
+    dr.rectangle((56, 56, 1991, 1991), outline=dark + (220,), width=9)
+    dr.rectangle((65, 65, 1982, 1982), outline=light + (145,), width=2)
+    canvas = Image.alpha_composite(canvas.convert('RGBA'), finish).convert('RGB')
+    canvas.save(out, quality=95, subsampling=0)
     if stats_path:
         Path(stats_path).write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding='utf-8')
     return out
