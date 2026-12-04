@@ -192,3 +192,23 @@ find output -type d \( -iname "*backup*" -o -iname "*备份*" \)  # 应为空
 4. 方向对了再全量重出；方向错了只改样张。
 5. 重标定判据，新增护栏把改进固化（例：加「色彩丰富度」下界防再变单色）。
 6. 更新 `PROMPT_VERSION`、白黑名单、`references/iteration-log.md`。
+
+## v7 · 真实图像低重复边带
+
+先读 `references/low-repetition.md`。这条路线不重写旧 24 款 CSV，也不把扩展模块伪装成 `build_frames.py` 的兼容替换。
+
+1. 为每款记录图像来源、作者／机构、原图页与授权核对状态；用户参考图单独标明，不猜测角色形象。
+2. 人物、食物、实物等主体款使用 `photo_ring_low_repetition.py` 的 `graphic_ring()` + `preserve_subject()`：只装裱一个主图窗口，横竖图分别适配边带，其他边用材质、细线和不同职能的小饰件平衡。
+3. 非主体风景款至多 3 个不同景别的局部；连续全景是同一画面环绕，不再叠加重复卡片。
+4. 主体款在 SVG 层补两个不同主题小饰件，避免低重复误做成低信息量；中央开窗不添加人物。
+5. 北疆原稿只选顶部徽章、底部浮雕、左侧冰晶或右侧金属之一作为主饰件，原始图片另存备份并做 SHA-256 比对。
+6. 逐款保存构图统计，并执行 `check_square_ring.py`。相似款报警时，先并排查看，再调整真实配色或构图，禁止放宽差异阈值。
+
+最小几何验收：
+
+```bash
+python scripts/check_square_ring.py /path/to/100/PNGs --count 100
+python scripts/check_square_ring.py /path/to/beijiang/PNGs --count 24
+```
+
+扩展模块依赖调用方提供主题字段、真实图像路径、完整方形 mask 和主题小饰件。交付时同时提供来源表；来源可访问不等于取得公开传播或商用授权。

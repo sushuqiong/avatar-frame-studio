@@ -122,7 +122,7 @@ def main():
     elif code == 404:
         code, repo = req("POST", "/user/repos", token, {
             "name": a.repo,
-            "description": "AI 生成微信头像框的可复现方法论与 WorkBuddy Skill · 24 款纪念头像框实战全记录",
+            "description": "微信方形透明头像框的可复现设计方法、Skill 与 100 + 24 款低重复成品",
             "private": False,
             "autoInit": True,
             "hasIssues": True,
@@ -212,11 +212,10 @@ def main():
 
     # 6) commit
     code, newc = req("POST", "/repos/%s/git/commits" % owner_repo, token, {
-        "message": "Avatar Frame Studio: reproducible WorkBuddy Skill, 24 frames, docs site\n\n"
-                   "- SKILL.md + 6 references + 8 production scripts\n"
-                   "- illustrated README and GitHub Pages single-page site\n"
-                   "- 24 gallery thumbnails, examples, pitfall comparisons\n"
-                   "- packaged .skill and REST publisher",
+        "message": "Add low-repetition v7 frame collections\n\n"
+                   "- 100 square themed frames plus 24 Beijiang editions\n"
+                   "- one-subject layouts and independent square-ring checks\n"
+                   "- updated Skill, illustrated Word copy and GitHub Pages gallery",
         "tree": tree["sha"],
         "parents": parents,
     })
