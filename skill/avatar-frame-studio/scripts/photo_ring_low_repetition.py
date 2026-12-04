@@ -294,3 +294,106 @@ def build_band(d, path, out, stats_path=None):
     if stats_path:
         Path(stats_path).write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding='utf-8')
     return out
+
+
+# -*- coding: utf-8 -*-
+"""清晰影像版：连续实景与边带主图分层，主图不被矢量装饰遮挡。"""
+from pathlib import Path
+import json
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+
+
+ROOT = Path(__file__).resolve().parent
+
+
+def subject_backdrop(im, d):
+    """低对比近景底带保留真实纹理，主图另行无损嵌入。"""
+    a, b, ac, dark, light = palette(d)
+    base = crop(im, (S, S), (.50, .46)).filter(ImageFilter.GaussianBlur(7))
+    base = ImageEnhance.Color(base).enhance(1.06)
+    base = ImageEnhance.Contrast(base).enhance(.90)
+    base = Image.blend(base, Image.new('RGB', base.size, dark), .46 if d['id'] == '086' else .16)
+    base = gradient_wash(base, a, b, horizontal=int(d['id']) % 2 == 0, opacity=.20)
+    return scene_finish(base, d)
+
+
+def integrated_subject(im, d):
+    """居中主图；横向场景舒展，人物保留脸、发型与肩部。"""
+    idx = int(d['id'])
+    ratio = im.width / im.height
+    side = 'top' if d['id'] == '091' else ('top', 'bottom')[(idx + idx // 10) % 2]
+    if d['id'] == '091':
+        # 原参考图完整保留，以同图环境延展横带，不重复、不变脸、不裁眼睛。
+        width, height = 700, 244
+        backdrop = crop(im, (width, height), (.50, .29)).filter(ImageFilter.GaussianBlur(18))
+        backdrop = ImageEnhance.Brightness(backdrop).enhance(.65)
+        clear = crop(im, (286, 244), (.50, .37))
+        x = (width - clear.width) // 2
+        # 清晰区四周渐变融入环境，消除矩形截图的竖直拼缝，面部保持清楚。
+        clear_mask = Image.new('L', clear.size, 0)
+        ImageDraw.Draw(clear_mask).rounded_rectangle((0, 0, clear.width-1, clear.height-1), radius=24, fill=255)
+        clear_mask = clear_mask.filter(ImageFilter.GaussianBlur(9))
+        backdrop.paste(clear, (x, 0), clear_mask)
+        piece = backdrop
+        center_x = width / 2
+    elif ratio > 1.30:
+        width, height = 700, 244
+        piece = crop(im, (width, height), (.50, .50 if side == 'top' else .57))
+        center_x = width / 2
+    elif .88 <= ratio <= 1.30:
+        width = height = 244
+        piece = crop(im, (width, height), (.50, .47))
+        center_x = width / 2
+    else:
+        width, height = 350, 244
+        piece = crop(im, (width, height), (.50, .36))
+        center_x = width / 2
+    piece = grade(piece, 1.3).convert('RGBA')
+    # 只软化画面边缘，不模糊主景本身。
+    mask = soft_mask(piece.size, radius=68, feather=8)
+    if d['id'] == '091' or ratio <= 1.30:
+        oval = Image.new('L', piece.size, 0)
+        ImageDraw.Draw(oval).ellipse((2, 2, piece.width - 3, piece.height - 3), fill=255)
+        mask = oval.filter(ImageFilter.GaussianBlur(5))
+    x0, y0 = (S - piece.width) // 2, (56 if side == 'top' else 1992 - piece.height)
+    stats = {
+        'full_subject_cards': 1, 'full_subject_side': side,
+        'hero_box': [x0, y0, x0 + piece.width, y0 + piece.height],
+        'hero_center_x': x0 + center_x, 'hero_clear_size': list(piece.size),
+        'hero_is_topmost': True, 'hero_feather_only': True,
+        'source_aspect': round(ratio, 4), 'detail_regions': 0,
+        'continuous_scene': True, 'visible_text': False,
+        'integration': 'centered_clear_hero',
+    }
+    return piece, mask, (x0, y0), stats
+
+
+def build_band(d, path, out, stats_path=None):
+    """此处只生成底带；清晰主图由SVG最后合成，避免再被装饰覆盖。"""
+    im = ImageOps.exif_transpose(Image.open(path)).convert('RGB')
+    if needs_full_subject(d) and not d.get('_beijiang'):
+        canvas = subject_backdrop(im, d)
+        piece, mask, pos, stats = integrated_subject(im, d)
+        hero = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+        hero.paste(piece, pos, mask)
+        hero_path = Path(out).parent.parent / 'heroes' / (d['id'] + '.png')
+        hero_path.parent.mkdir(parents=True, exist_ok=True)
+        hero.save(hero_path)
+        stats['hero_asset'] = 'assets_v10/heroes/' + d['id'] + '.png'
+    else:
+        canvas = continuous_scene(im, d)
+        stats = {
+            'full_subject_cards': 0, 'detail_regions': 0, 'continuous_scene': True,
+            'visible_text': False, 'integration': 'single_continuous_scene',
+            'hero_is_topmost': False, 'hero_asset': '',
+        }
+    a, b, ac, dark, light = palette(d)
+    finish = Image.new('RGBA', (S, S), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(finish)
+    dr.rectangle((56, 56, 1991, 1991), outline=dark + (220,), width=9)
+    dr.rectangle((65, 65, 1982, 1982), outline=light + (145,), width=2)
+    canvas = Image.alpha_composite(canvas.convert('RGBA'), finish).convert('RGB')
+    canvas.save(out, quality=95, subsampling=0)
+    if stats_path:
+        Path(stats_path).write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding='utf-8')
+    return out
